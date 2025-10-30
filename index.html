@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculadora de Percentual e Valor Base</title>
+<style>
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    margin: 40px auto;
+    max-width: 540px;
+    line-height: 1.6;
+    color: #222;
+  }
+  h2 { color: #333; margin-bottom: 10px; }
+  label { font-weight: 600; display: block; margin-top: 12px; }
+  input {
+    font-size: 16px; padding: 8px; width: 100%;
+    box-sizing: border-box; margin-top: 4px; text-align: right;
+  }
+  button {
+    margin-top: 16px; padding: 10px 20px; font-size: 16px;
+    background-color: #0069d9; color: white; border: none;
+    border-radius: 4px; cursor: pointer;
+  }
+  button:hover { background-color: #0053b3; }
+  #resultado {
+    margin-top: 24px; background-color: #f8f9fa; border: 1px solid #ddd;
+    padding: 16px; border-radius: 6px; font-size: 16px;
+  }
+  hr { margin: 30px 0; }
+</style>
+</head>
+
+<body>
+<h2>💰 Calculadora de Percentual e Valor Base</h2>
+
+<label for="base">Valor Base (R$)</label>
+<input type="text" id="base" placeholder="Ex: 1.412,00">
+
+<hr>
+
+<h3>🧮 Calcular Valor a partir do Percentual</h3>
+<label for="percentual">Percentual (%)</label>
+<input type="number" id="percentual" placeholder="Ex: 10" step="0.01" min="0">
+<button onclick="calcularValor()">Calcular Valor</button>
+
+<hr>
+
+<h3>📊 Calcular Percentual a partir do Valor</h3>
+<label for="valor">Valor (R$)</label>
+<input type="text" id="valor" placeholder="Ex: 200,00">
+<button onclick="calcularPercentual()">Calcular Percentual</button>
+
+<div id="resultado"></div>
+
+<script>
+  // ---------- Formatação numérica ----------
+  function formatarNumeroBR(n) {
+    return n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function limparNumero(str) {
+    // "1.234,56" -> 1234.56 (Number)
+    return parseFloat(String(str).replace(/\./g, '').replace(',', '.'));
+  }
+
+  // ---------- Extenso de moeda (pt-BR) até bilhões ----------
+  function numeroParaMoedaExtenso(valorNumber) {
+    if (!isFinite(valorNumber)) return '';
+
+    const inteiro = Math.floor(Math.abs(valorNumber));
+    const centavos = Math.round((Math.abs(valorNumber) - inteiro) * 100);
+
+    if (inteiro === 0 && centavos === 0) return 'zero real';
+
+    const partes = [];
+    if (valorNumber < 0) partes.push('menos');
+
+    const escala = [
+      { sing: '',      plur: '' },
+      { sing: 'mil',   plur: 'mil' },
+      { sing: 'milhão', plur: 'milhões' },
+      { sing: 'bilhão', plur: 'bilhões' },
+      { sing: 'trilhão', plur: 'trilhões' }
+    ];
+
+    const centenas = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+    const dezenas  = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+    const especiais= ['dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+    const unidades = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove'];
+
+    function triplaParaTexto(n) {
+      if (n === 0) return '';
+      if (n === 100) return 'cem';
+      const c = Math.floor(n / 100);
+      const d = Math.floor((n % 100) / 10);
+      const u = n % 10;
+
+      const partesT = [];
+      if (c > 0) partesT.push(centenas[c]);
+      if (d === 1) {
+        partesT.push(especiais[u]);
+      } else {
+        if (d > 1) partesT.push(dezenas[d]);
+        if (u > 0) partesT.push(unidades[u]);
+      }
+      // Junta com " e " respeitando regra simples
+      return partesT.join(' e ');
+    }
+
+    // Quebra do inteiro em grupos de 3 dígitos (milhares)
+    const grupos = [];
+    let resto = inteiro;
+    while (resto > 0) {
+      grupos.push(resto % 1000);
+      resto = Math.floor(resto / 1000);
+    }
+
+    const textosGrupos = [];
+    for (let i = grupos.length - 1; i >= 0; i--) {
+      const n = grupos[i];
+      if (n === 0) continue;
+
+      let txt = triplaParaTexto(n);
+      const idxEscala = i; // 0=unidades, 1=mil, 2=milhão, ...
+      if (idxEscala === 1) {
+        // MIL: para 1.000 preferimos "mil" (sem "um")
+        txt = (n === 1) ? 'mil' : txt + ' mil';
+      } else if (idxEscala >= 2) {
+        const palavra = (n === 1) ? escala[idxEscala].sing : escala[idxEscala].plur;
+        txt = txt + ' ' + palavra;
+      }
+      textosGrupos.push(txt);
+    }
+
+    // Regras simples de conjunção "e" entre grupos
+    let inteiroExtenso = '';
+    if (textosGrupos.length === 1) {
+      inteiroExtenso = textosGrupos[0];
+    } else if (textosGrupos.length > 1) {
+      // Junta com vírgula e " e " no final
+      inteiroExtenso = textosGrupos.slice(0, -1).join(', ');
+      inteiroExtenso += (textosGrupos.length > 2 ? ', e ' : ' e ') + textosGrupos[textosGrupos.length - 1];
+    }
+
+    if (inteiro > 0) {
+      inteiroExtenso += (inteiro === 1 ? ' real' : ' reais');
+    }
+
+    let centavosExtenso = '';
+    if (centavos > 0) {
+      const txtCent = triplaParaTexto(centavos);
+      centavosExtenso = txtCent + (centavos === 1 ? ' centavo' : ' centavos');
+    }
+
+    if (inteiro > 0 && centavos > 0) {
+      partes.push(inteiroExtenso + ' e ' + centavosExtenso);
+    } else if (inteiro > 0) {
+      partes.push(inteiroExtenso);
+    } else {
+      partes.push(centavosExtenso);
+    }
+
+    return partes.join(' ');
+  }
+
+  // ---------- SUAS FUNÇÕES DE CÁLCULO ----------
+  function calcularValor() {
+    const baseStr = document.getElementById("base").value;
+    const perc = parseFloat(document.getElementById("percentual").value);
+    const resultado = document.getElementById("resultado");
+
+    const base = limparNumero(baseStr);
+    if (isNaN(base) || isNaN(perc)) {
+      resultado.innerHTML = "⚠️ Digite um valor base e um percentual válidos.";
+      return;
+    }
+
+    const valor = (perc / 100) * base;
+    const valorCausa = valor * 12;
+
+    resultado.innerHTML = `
+      🔹 Percentual: <b>${formatarNumeroBR(perc)}%</b><br>
+      🔹 Valor: <b>R$ ${formatarNumeroBR(valor)}</b> (${numeroParaMoedaExtenso(valor)})<br>
+      🔹 Valor da causa (12 meses): <b>R$ ${formatarNumeroBR(valorCausa)}</b> (${numeroParaMoedaExtenso(valorCausa)})
+    `;
+  }
+
+  function calcularPercentual() {
+    const baseStr = document.getElementById("base").value;
+    const valorStr = document.getElementById("valor").value;
+    const resultado = document.getElementById("resultado");
+
+    const base = limparNumero(baseStr);
+    const valor = limparNumero(valorStr);
+
+    if (isNaN(base) || isNaN(valor) || base <= 0) {
+      resultado.innerHTML = "⚠️ Digite valores válidos.";
+      return;
+    }
+
+    const perc = (valor / base) * 100;
+
+    resultado.innerHTML = `
+      🔹 Valor informado: <b>R$ ${formatarNumeroBR(valor)}</b> (${numeroParaMoedaExtenso(valor)})<br>
+      🔹 Corresponde a: <b>${formatarNumeroBR(perc)}%</b> do valor base de R$ ${formatarNumeroBR(base)}
+    `;
+  }
+</script>
+</body>
+</html>
